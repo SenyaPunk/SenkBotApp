@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Разрешаем HTTP для всех доменов в debug и release -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system"/>
+            <certificates src="user"/>
+        </trust-anchors>
+    </base-config>
+    
+    <!-- Конкретные домены для HTTP -->
+    <domain-config cleartextTrafficPermitted="true">
+        <!-- Локальные IP адреса -->
+        <domain includeSubdomains="true">192.168.0.105</domain>
+        <domain includeSubdomains="true">10.0.2.2</domain>
+        <domain includeSubdomains="true">localhost</domain>
+        <domain includeSubdomains="true">127.0.0.1</domain>
+        
+        <!-- Все локальные сети -->
+        <domain includeSubdomains="true">192.168.1.1</domain>
+        <domain includeSubdomains="true">192.168.0.1</domain>
+        
+        <!-- Tuna туннель -->
+        <domain includeSubdomains="true">m3txvo-176-97-110-13.ru.tuna.am</domain>
+        <domain includeSubdomains="true">k35280-176-97-110-13.ru.tuna.am</domain>
+    </domain-config>
+</network-security-config>
