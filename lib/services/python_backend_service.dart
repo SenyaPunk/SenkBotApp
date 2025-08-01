@@ -1,20 +1,22 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'dart:io';
 
 class PythonBackendService {
-  // Список возможных серверов для проверки
-  static const List<String> possibleServers = [
-    'http://192.168.0.105:5000',
+  // 🔥 ЗАМЕНИТЕ НА ВАШУ ССЫЛКУ ОТ RENDER
+  static const String cloudUrl = 'https://senkbotapp.onrender.com'; // ← СЮДА ВСТАВЬТЕ ВАШУ ССЫЛКУ
+  
+  // Локальные серверы для разработки
+  static const List<String> localServers = [
+    'http://192.168.1.100:5000',
+    'http://192.168.0.105:5000', 
     'http://10.0.2.2:5000',
     'http://localhost:5000',
-    'https://m3txvo-176-97-110-13.ru.tuna.am',
   ];
   
   static String? _workingServer;
-  static const Duration timeout = Duration(seconds: 10);
+  static const Duration timeout = Duration(seconds: 30); // Увеличил для первого запуска
 
-  /// Найти рабочий сервер
+  /// Найти рабочий сервер (сначала облачный, потом локальные)
   static Future<String?> _findWorkingServer() async {
     if (_workingServer != null) {
       return _workingServer;
@@ -22,14 +24,17 @@ class PythonBackendService {
 
     print('🔍 Поиск доступного сервера...');
     
-    for (final server in possibleServers) {
+    // Сначала пробуем облачный сервер
+    final allServers = [cloudUrl, ...localServers];
+    
+    for (final server in allServers) {
       try {
         print('🔄 Проверка: $server');
         
         final response = await http.get(
           Uri.parse('$server/api/health'),
           headers: {'Content-Type': 'application/json'},
-        ).timeout(const Duration(seconds: 5));
+        ).timeout(const Duration(seconds: 15));
 
         if (response.statusCode == 200) {
           print('✅ Найден рабочий сервер: $server');
@@ -142,15 +147,10 @@ class PythonBackendService {
       if (server == null) {
         print('❌ Сервер недоступен');
         print('');
-        print('🔧 Диагностика:');
-        print('1. Убедитесь что Python сервер запущен');
-        print('2. Проверьте IP адрес компьютера');
-        print('3. Убедитесь что устройства в одной Wi-Fi сети');
-        print('4. Отключите брандмауэр/антивирус');
-        print('5. Попробуйте открыть в браузере телефона:');
-        for (final serverUrl in possibleServers) {
-          print('   $serverUrl/api/health');
-        }
+        print('🔧 Проверьте:');
+        print('1. Облачный сервер развернут: $cloudUrl');
+        print('2. Сервер может "просыпаться" до 60 секунд');
+        print('3. Интернет соединение работает');
         return false;
       }
 
@@ -178,7 +178,7 @@ class PythonBackendService {
       }
     }
 
-    return 'Сервер недоступен. Проверьте подключение и попробуйте снова.';
+    return 'Сервер просыпается... Попробуйте через минуту 😴';
   }
 
   /// Резервные команды при недоступности сервера

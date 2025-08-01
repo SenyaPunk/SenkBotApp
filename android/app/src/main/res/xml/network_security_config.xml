@@ -23,5 +23,7 @@
         <!-- Tuna туннель -->
         <domain includeSubdomains="true">m3txvo-176-97-110-13.ru.tuna.am</domain>
         <domain includeSubdomains="true">k35280-176-97-110-13.ru.tuna.am</domain>
+
+        <domain includeSubdomains="true">https://senkbotapp.onrender.com</domain>
     </domain-config>
 </network-security-config>
