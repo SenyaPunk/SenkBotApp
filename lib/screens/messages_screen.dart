@@ -17,17 +17,53 @@ class _MessagesScreenState extends State<MessagesScreen> {
   final TextEditingController _searchController = TextEditingController();
   List<ChatSearchResult> _searchResults = [];
   bool _isSearching = false;
+  bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
-    _searchResults = _chatService.searchChatsWithContext('');
+    _loadChats();
   }
 
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _loadChats() async {
+    setState(() {
+      _isLoading = true;
+    });
+    
+    try {
+      // Для авторизованных пользователей принудительно синхронизируем с сервером
+      if (_authService.isRegistered) {
+        await _chatService.forceSync();
+      }
+      
+      if (mounted) {
+        setState(() {
+          _searchResults = _chatService.searchChatsWithContext('');
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      print('Ошибка загрузки чатов: $e');
+      if (mounted) {
+        setState(() {
+          _searchResults = _chatService.searchChatsWithContext('');
+          _isLoading = false;
+        });
+        
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Ошибка синхронизации: $e'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    }
   }
 
   void _onSearchChanged(String query) {
@@ -42,16 +78,46 @@ class _MessagesScreenState extends State<MessagesScreen> {
       return;
     }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const ChatScreen(),
-      ),
-    ).then((_) {
-      setState(() {
-        _searchResults = _chatService.searchChatsWithContext(_searchController.text);
-      });
+    _createNewChatOnServer();
+  }
+
+  void _createNewChatOnServer() async {
+    setState(() {
+      _isLoading = true;
     });
+
+    try {
+      final newChat = await _chatService.createNewChatOnServer(title: 'Новый чат');
+      
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+        
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ChatScreen(chatId: newChat.id),
+          ),
+        ).then((_) {
+          // Обновляем список чатов после возврата
+          _loadChats();
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+        
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Ошибка создания чата: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   void _showGuestLimitationDialog() {
@@ -107,9 +173,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
         builder: (context) => ChatScreen(chatId: chatId),
       ),
     ).then((_) {
-      setState(() {
-        _searchResults = _chatService.searchChatsWithContext(_searchController.text);
-      });
+      // Обновляем список чатов после возврата
+      _loadChats();
     });
   }
 
@@ -151,7 +216,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 _isSearching = !_isSearching;
                 if (!_isSearching) {
                   _searchController.clear();
-                  _searchResults = _chatService.searchChatsWithContext('');
+                  _loadChats();
                 }
               });
             },
@@ -162,10 +227,12 @@ class _MessagesScreenState extends State<MessagesScreen> {
             ),
           ),
           IconButton(
-            onPressed: _createNewChat,
+            onPressed: _isLoading ? null : _createNewChat,
             icon: Icon(
               Icons.add,
-              color: _authService.isGuest ? Colors.grey[600] : Colors.white,
+              color: _isLoading 
+                  ? Colors.grey[600] 
+                  : (_authService.isGuest ? Colors.grey[600] : Colors.white),
               size: 22,
             ),
           ),
@@ -177,16 +244,41 @@ class _MessagesScreenState extends State<MessagesScreen> {
           if (_isSearching) _buildSearchBar(),
           if (_authService.isGuest) _buildGuestBanner(),
           Expanded(
-            child: _searchResults.isEmpty
-                ? _buildEmptyState()
-                : ListView.builder(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: _searchResults.length,
-                    itemBuilder: (context, index) {
-                      final result = _searchResults[index];
-                      return _buildChatItem(result);
-                    },
-                  ),
+            child: _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  )
+                : _searchResults.isEmpty
+                    ? _buildEmptyState()
+                    : RefreshIndicator(
+                        onRefresh: () async {
+                          if (_authService.isRegistered) {
+                            try {
+                              await _chatService.forceSync();
+                            } catch (e) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Ошибка обновления: $e'),
+                                    backgroundColor: Colors.orange,
+                                  ),
+                                );
+                              }
+                            }
+                          }
+                          _loadChats();
+                        },
+                        color: Colors.white,
+                        backgroundColor: Colors.grey[900],
+                        child: ListView.builder(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          itemCount: _searchResults.length,
+                          itemBuilder: (context, index) {
+                            final result = _searchResults[index];
+                            return _buildChatItem(result);
+                          },
+                        ),
+                      ),
           ),
         ],
       ),

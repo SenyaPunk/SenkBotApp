@@ -5,27 +5,72 @@ import 'screens/stats_screen.dart';
 import 'screens/settings_screen.dart';
 import 'models/chat.dart';
 import 'services/chat_service.dart';
+import 'services/auth_service.dart';
 
 void main() {
-  runApp(MaterialApp(
-    home: AppScaffold(screens: [
-      const HomeScreen(),
-      const MessagesScreen(),
-      const StatsScreen(),
-      const SettingsScreen(),
-    ]),
-  ));
+  runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
 
   @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  final AuthService _authService = AuthService();
+  bool _isCheckingAuth = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkAuthStatus();
+  }
+
+  Future<void> _checkAuthStatus() async {
+    await _authService.checkAuthStatus();
+    if (mounted) {
+      setState(() {
+        _isCheckingAuth = false;
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_isCheckingAuth) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData.dark(),
+        home: const Scaffold(
+          backgroundColor: Colors.black,
+          body: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                CircularProgressIndicator(color: Colors.white),
+                SizedBox(height: 16),
+                Text(
+                  'Проверка авторизации...',
+                  style: TextStyle(color: Colors.white, fontSize: 16),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark(),
-      home: const HomeScreen(),
+      home: AppScaffold(screens: [
+        const HomeScreen(),
+        const MessagesScreen(),
+        const StatsScreen(),
+        const SettingsScreen(),
+      ]),
     );
   }
 }

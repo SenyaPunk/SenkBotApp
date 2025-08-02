@@ -62,14 +62,32 @@ class _CommandsScreenState extends State<CommandsScreen> with TickerProviderStat
         ),
       );
     } else {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => ChatScreen(
-            initialCommand: command.trigger,
+      _executeCommandForUser(command);
+    }
+  }
+
+  void _executeCommandForUser(Command command) async {
+    try {
+      // Выполняем команду на сервере (создается отдельный чат)
+      final chatId = await _chatService.executeCommandOnServer(command.trigger);
+      
+      if (mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ChatScreen(chatId: chatId),
           ),
-        ),
-      );
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Ошибка выполнения команды: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 

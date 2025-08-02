@@ -36,15 +36,27 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _initializeChat() {
-    if (widget.chatId != null) {
-      _currentChat = _chatService.getChatById(widget.chatId!)!;
-    } else if (_authService.isGuest) {
-      // Гости всегда используют дефолтный чат
+  if (widget.chatId != null) {
+    final chat = _chatService.getChatById(widget.chatId!);
+    if (chat != null) {
+      _currentChat = chat;
+    } else {
+      // Если чат не найден, используем дефолтный
       _currentChat = _chatService.getDefaultChat();
+    }
+  } else if (_authService.isGuest) {
+    // Гости всегда используют дефолтный чат
+    _currentChat = _chatService.getDefaultChat();
+  } else {
+    // Для авторизованных пользователей используем первый доступный чат
+    final chats = _chatService.chats;
+    if (chats.isNotEmpty) {
+      _currentChat = chats.first;
     } else {
       _currentChat = _chatService.createNewChat();
     }
   }
+}
 
   @override
   void dispose() {
@@ -57,33 +69,73 @@ class _ChatScreenState extends State<ChatScreen> {
     final messageText = _messageController.text.trim();
     if (messageText.isEmpty || _isLoading) return;
 
-    final userMessage = Message(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      content: messageText,
-      isUser: true,
-      timestamp: DateTime.now(),
-    );
-
-    _chatService.addMessage(_currentChat.id, userMessage);
     _messageController.clear();
-    
     setState(() {
-      _currentChat = _chatService.getChatById(_currentChat.id)!;
       _isLoading = true;
     });
 
     _scrollToBottom();
 
     try {
-      final botResponse = await _chatService.sendMessageToBot(messageText);
-      final botMessage = Message(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: botResponse,
-        isUser: false,
-        timestamp: DateTime.now(),
-      );
+      if (_authService.isRegistered) {
+        // Для авторизованных пользователей - сначала добавляем сообщение локально
+        final userMessage = Message(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          content: messageText,
+          isUser: true,
+          timestamp: DateTime.now(),
+        );
+        _chatService.addMessage(_currentChat.id, userMessage);
+        
+        // Обновляем UI сразу
+        setState(() {
+          _currentChat = _chatService.getChatById(_currentChat.id)!;
+        });
+        
+        // Отправляем на сервер и получаем ответ
+        try {
+          final botResponse = await _chatService.sendMessageToChatOnServer(_currentChat.id, messageText);
+          
+          // Добавляем ответ бота локально
+          final botMessage = Message(
+            id: (DateTime.now().millisecondsSinceEpoch + 1).toString(),
+            content: botResponse,
+            isUser: false,
+            timestamp: DateTime.now(),
+          );
+          _chatService.addMessage(_currentChat.id, botMessage);
+        } catch (e) {
+          // При ошибке добавляем сообщение об ошибке
+          final errorMessage = Message(
+            id: (DateTime.now().millisecondsSinceEpoch + 1).toString(),
+            content: 'Извините, произошла ошибка при отправке сообщения.',
+            isUser: false,
+            timestamp: DateTime.now(),
+          );
+          _chatService.addMessage(_currentChat.id, errorMessage);
+          print('Ошибка отправки сообщения: $e');
+        }
+      } else {
+        // Для гостей используем локальную логику
+        final userMessage = Message(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          content: messageText,
+          isUser: true,
+          timestamp: DateTime.now(),
+        );
 
-      _chatService.addMessage(_currentChat.id, botMessage);
+        _chatService.addMessage(_currentChat.id, userMessage);
+        
+        final botResponse = await _chatService.sendMessageToBot(messageText);
+        final botMessage = Message(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          content: botResponse,
+          isUser: false,
+          timestamp: DateTime.now(),
+        );
+
+        _chatService.addMessage(_currentChat.id, botMessage);
+      }
       
       setState(() {
         _currentChat = _chatService.getChatById(_currentChat.id)!;
@@ -92,9 +144,19 @@ class _ChatScreenState extends State<ChatScreen> {
 
       _scrollToBottom();
     } catch (e) {
+      print('Ошибка отправки сообщения: $e');
       setState(() {
         _isLoading = false;
       });
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Ошибка отправки: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
@@ -281,54 +343,71 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _showRenameDialog() {
-    if (_authService.isGuest) {
-      _showGuestLimitationDialog('переименовывать чаты');
-      return;
-    }
+  if (_authService.isGuest) {
+    _showGuestLimitationDialog('переименовывать чаты');
+    return;
+  }
 
-    final controller = TextEditingController(text: _currentChat.title);
-    
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Colors.grey[900],
-        title: const Text(
-          'Переименовать чат',
-          style: TextStyle(color: Colors.white),
-        ),
-        content: TextField(
-          controller: controller,
-          style: const TextStyle(color: Colors.white),
-          decoration: InputDecoration(
-            hintText: 'Введите название чата',
-            hintStyle: TextStyle(color: Colors.grey[500], fontSize: 15),
-            filled: true,
-            fillColor: Colors.grey[800],
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide.none,
-            ),
+  final controller = TextEditingController(text: _currentChat.title);
+  
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      backgroundColor: Colors.grey[900],
+      title: const Text(
+        'Переименовать чат',
+        style: TextStyle(color: Colors.white),
+      ),
+      content: TextField(
+        controller: controller,
+        style: const TextStyle(color: Colors.white),
+        decoration: InputDecoration(
+          hintText: 'Введите название чата',
+          hintStyle: TextStyle(color: Colors.grey[500], fontSize: 15),
+          filled: true,
+          fillColor: Colors.grey[800],
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide.none,
           ),
-          autofocus: true,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              'Отмена',
-              style: TextStyle(color: Colors.grey[400]),
-            ),
+        autofocus: true,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(
+            'Отмена',
+            style: TextStyle(color: Colors.grey[400]),
           ),
-          TextButton(
-            onPressed: () {
-              final newTitle = controller.text.trim();
-              if (newTitle.isNotEmpty) {
-                try {
-                  _chatService.renameChat(_currentChat.id, newTitle);
+        ),
+        TextButton(
+          onPressed: () async {
+            final newTitle = controller.text.trim();
+            if (newTitle.isNotEmpty) {
+              Navigator.pop(context);
+              
+              // Показываем индикатор загрузки
+              showDialog(
+                context: context,
+                barrierDismissible: false,
+                builder: (context) => const Center(
+                  child: CircularProgressIndicator(color: Colors.white),
+                ),
+              );
+              
+              try {
+                await _chatService.renameChat(_currentChat.id, newTitle);
+                
+                if (mounted) {
+                  Navigator.pop(context); // Закрываем индикатор
                   setState(() {
                     _currentChat = _chatService.getChatById(_currentChat.id)!;
                   });
-                } catch (e) {
+                }
+              } catch (e) {
+                if (mounted) {
+                  Navigator.pop(context); // Закрываем индикатор
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(e.toString()),
@@ -337,52 +416,67 @@ class _ChatScreenState extends State<ChatScreen> {
                   );
                 }
               }
-              Navigator.pop(context);
-            },
-            child: const Text(
-              'Сохранить',
-              style: TextStyle(color: Colors.white),
-            ),
+            }
+          },
+          child: const Text(
+            'Сохранить',
+            style: TextStyle(color: Colors.white),
           ),
-        ],
-      ),
-    );
+        ),
+      ],
+    ),
+  );
+}
+
+void _showDeleteDialog() {
+  if (_authService.isGuest) {
+    _showGuestLimitationDialog('удалять чаты');
+    return;
   }
 
-  void _showDeleteDialog() {
-    if (_authService.isGuest) {
-      _showGuestLimitationDialog('удалять чаты');
-      return;
-    }
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Colors.grey[900],
-        title: const Text(
-          'Удалить чат',
-          style: TextStyle(color: Colors.white),
-        ),
-        content: const Text(
-          'Вы уверены, что хотите удалить этот чат? Это действие нельзя отменить.',
-          style: TextStyle(color: Colors.grey),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              'Отмена',
-              style: TextStyle(color: Colors.grey[400]),
-            ),
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      backgroundColor: Colors.grey[900],
+      title: const Text(
+        'Удалить чат',
+        style: TextStyle(color: Colors.white),
+      ),
+      content: const Text(
+        'Вы уверены, что хотите удалить этот чат? Это действие нельзя отменить.',
+        style: TextStyle(color: Colors.grey),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(
+            'Отмена',
+            style: TextStyle(color: Colors.grey[400]),
           ),
-          TextButton(
-            onPressed: () {
-              try {
-                _chatService.deleteChat(_currentChat.id);
-                Navigator.pop(context);
-                Navigator.pop(context);
-              } catch (e) {
-                Navigator.pop(context);
+        ),
+        TextButton(
+          onPressed: () async {
+            Navigator.pop(context);
+            
+            // Показываем индикатор загрузки
+            showDialog(
+              context: context,
+              barrierDismissible: false,
+              builder: (context) => const Center(
+                child: CircularProgressIndicator(color: Colors.white),
+              ),
+            );
+            
+            try {
+              await _chatService.deleteChat(_currentChat.id);
+              
+              if (mounted) {
+                Navigator.pop(context); // Закрываем индикатор
+                Navigator.pop(context); // Возвращаемся к списку чатов
+              }
+            } catch (e) {
+              if (mounted) {
+                Navigator.pop(context); // Закрываем индикатор
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(e.toString()),
@@ -390,16 +484,17 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 );
               }
-            },
-            child: Text(
-              'Удалить',
-              style: TextStyle(color: Colors.red[400]),
-            ),
+            }
+          },
+          child: Text(
+            'Удалить',
+            style: TextStyle(color: Colors.red[400]),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
+}
 
   void _showGuestLimitationDialog(String action) {
     showDialog(

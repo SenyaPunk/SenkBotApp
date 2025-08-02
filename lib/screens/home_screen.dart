@@ -7,6 +7,7 @@ import '../services/auth_service.dart';
 import '../services/chat_service.dart';
 import '../models/user.dart';
 import 'dart:math' as math;
+import 'profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -77,14 +78,21 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  void _openProfile() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const GuestProfileScreen(),
-      ),
-    );
+  void _openProfile() async {
+  final result = await Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => _authService.isRegistered 
+          ? const ProfileScreen()
+          : const GuestProfileScreen(),
+    ),
+  );
+  
+  // Если статус авторизации изменился, обновляем UI
+  if (result == true && mounted) {
+    setState(() {});
   }
+}
 
   void _openChat() {
     if (_authService.isGuest) {
@@ -97,12 +105,31 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       );
     } else {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const ChatScreen(),
-        ),
-      );
+      _createNewChatForUser();
+    }
+  }
+
+  void _createNewChatForUser() async {
+    try {
+      final newChat = await _chatService.createNewChatOnServer(title: 'Новый чат');
+      
+      if (mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ChatScreen(chatId: newChat.id),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Ошибка создания чата: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
@@ -177,27 +204,27 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Widget _buildGreeting(User user) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(
-          'Привет, ${user.name}',
-          style: TextStyle(
-            color: Colors.grey[300],
-            fontSize: 16,
-            fontWeight: FontWeight.w500,
-          ),
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      Text(
+        'Привет, ${_authService.isRegistered ? _authService.currentAuthUser!.login : user.name}',
+        style: TextStyle(
+          color: Colors.grey[300],
+          fontSize: 16,
+          fontWeight: FontWeight.w500,
         ),
-        Text(
-          user.isGuest ? 'Гостевой режим' : 'Готов помочь',
-          style: TextStyle(
-            color: user.isGuest ? Colors.orange[400] : Colors.grey[600],
-            fontSize: 13,
-          ),
+      ),
+      Text(
+        _authService.isRegistered ? 'Готов помочь' : 'Гостевой режим',
+        style: TextStyle(
+          color: _authService.isRegistered ? Colors.grey[600] : Colors.orange[400],
+          fontSize: 13,
         ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
+}
 
   Widget _buildPowerfulNeuroButton() {
     return GestureDetector(

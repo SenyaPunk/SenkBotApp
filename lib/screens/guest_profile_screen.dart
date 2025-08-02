@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
+import 'auth_screen.dart';
 
-class GuestProfileScreen extends StatelessWidget {
+class GuestProfileScreen extends StatefulWidget {
   const GuestProfileScreen({super.key});
 
+  @override
+  State<GuestProfileScreen> createState() => _GuestProfileScreenState();
+}
+
+class _GuestProfileScreenState extends State<GuestProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final authService = AuthService();
@@ -117,7 +123,7 @@ class GuestProfileScreen extends StatelessWidget {
                       child: Material(
                         color: Colors.transparent,
                         child: InkWell(
-                          onTap: () => _showAuthDialog(context, isLogin: false),
+                          onTap: () => _openAuthScreen(isLogin: false),
                           borderRadius: BorderRadius.circular(12),
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -148,7 +154,7 @@ class GuestProfileScreen extends StatelessWidget {
                       child: Material(
                         color: Colors.transparent,
                         child: InkWell(
-                          onTap: () => _showAuthDialog(context, isLogin: true),
+                          onTap: () => _openAuthScreen(isLogin: true),
                           borderRadius: BorderRadius.circular(12),
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -215,43 +221,21 @@ class GuestProfileScreen extends StatelessWidget {
     );
   }
 
-  void _showAuthDialog(BuildContext context, {required bool isLogin}) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Colors.grey[900],
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        title: Text(
-          isLogin ? 'Вход в аккаунт' : 'Создание аккаунта',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        content: Text(
-          'Функция ${isLogin ? 'авторизации' : 'регистрации'} будет доступна в следующих обновлениях.',
-          style: TextStyle(
-            color: Colors.grey[400],
-            fontSize: 14,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              'Понятно',
-              style: TextStyle(
-                color: Colors.grey[300],
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
+  void _openAuthScreen({required bool isLogin}) async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AuthScreen(isLogin: isLogin),
       ),
     );
+    
+    // Если авторизация прошла успешно, закрываем гостевой профиль
+    if (result == true && mounted) {
+      Navigator.pop(context, true);
+    }
+  }
+
+  void _showAuthDialog(BuildContext context, {required bool isLogin}) {
+    _openAuthScreen(isLogin: isLogin);
   }
 }

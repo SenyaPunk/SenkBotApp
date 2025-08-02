@@ -14,7 +14,7 @@ class PythonBackendService {
   ];
   
   static String? _workingServer;
-  static const Duration timeout = Duration(seconds: 30); // Увеличил для первого запуска
+  static const Duration timeout = Duration(seconds: 30);
 
   /// Найти рабочий сервер (сначала облачный, потом локальные)
   static Future<String?> _findWorkingServer() async {
@@ -51,7 +51,7 @@ class PythonBackendService {
     return null;
   }
 
-  /// Отправить сообщение боту и получить ответ
+  /// Отправить сообщение боту (для гостей)
   static Future<String> sendMessage(String message) async {
     try {
       final server = await _findWorkingServer();
@@ -74,69 +74,14 @@ class PythonBackendService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        return data['response'] ?? 'Ошибка полу��ения ответа';
+        return data['response'] ?? 'Ошибка получения ответа';
       } else {
         throw Exception('HTTP ${response.statusCode}: ${response.body}');
       }
     } catch (e) {
       print('❌ Ошибка отправки сообщения: $e');
-      _workingServer = null; // Сбрасываем кэш сервера
+      _workingServer = null;
       return _getFallbackResponse(message);
-    }
-  }
-
-  /// Получить список команд с сервера
-  static Future<List<Map<String, dynamic>>> getCommands() async {
-    try {
-      final server = await _findWorkingServer();
-      if (server == null) {
-        return _getFallbackCommands();
-      }
-
-      print('📥 Получение команд с: $server/api/commands');
-      
-      final response = await http.get(
-        Uri.parse('$server/api/commands'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      ).timeout(timeout);
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return List<Map<String, dynamic>>.from(data['commands'] ?? []);
-      } else {
-        throw Exception('HTTP ${response.statusCode}: ${response.body}');
-      }
-    } catch (e) {
-      print('❌ Ошибка получения команд: $e');
-      return _getFallbackCommands();
-    }
-  }
-
-  /// Добавить новую команду
-  static Future<bool> addCommand(String trigger, String response) async {
-    try {
-      final server = await _findWorkingServer();
-      if (server == null) return false;
-
-      final httpResponse = await http.post(
-        Uri.parse('$server/api/add_command'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode({
-          'trigger': trigger,
-          'response': response,
-        }),
-      ).timeout(timeout);
-
-      return httpResponse.statusCode == 200;
-    } catch (e) {
-      print('❌ Ошибка добавления команды: $e');
-      return false;
     }
   }
 
@@ -146,11 +91,6 @@ class PythonBackendService {
       final server = await _findWorkingServer();
       if (server == null) {
         print('❌ Сервер недоступен');
-        print('');
-        print('🔧 Проверьте:');
-        print('1. Облачный сервер развернут: $cloudUrl');
-        print('2. Сервер может "просыпаться" до 60 секунд');
-        print('3. Интернет соединение работает');
         return false;
       }
 
@@ -179,26 +119,5 @@ class PythonBackendService {
     }
 
     return 'Сервер просыпается... Попробуйте через минуту 😴';
-  }
-
-  /// Резервные команды при недоступности сервера
-  static List<Map<String, dynamic>> _getFallbackCommands() {
-    return [
-      {
-        'trigger': 'Привет',
-        'response': 'Привет, друг! (локальная команда)',
-        'description': 'Приветствие',
-      },
-      {
-        'trigger': 'Спасибо', 
-        'response': 'Всегда рад помочь! (локальная команда)',
-        'description': 'Благодарность',
-      },
-      {
-        'trigger': 'Как дела',
-        'response': 'У меня все отлично! (локальная команда)',
-        'description': 'Вопрос о делах',
-      },
-    ];
   }
 }

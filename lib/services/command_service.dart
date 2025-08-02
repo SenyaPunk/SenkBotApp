@@ -1,5 +1,5 @@
 import '../models/command.dart';
-import 'python_backend_service.dart';
+import 'api_service.dart';
 
 class CommandService {
   static final CommandService _instance = CommandService._internal();
@@ -27,7 +27,7 @@ class CommandService {
   /// Загрузить команды с Python backend
   Future<void> _loadCommandsFromBackend() async {
     try {
-      final commandsData = await PythonBackendService.getCommands();
+      final commandsData = await ApiService.getCommands();
       _commands = commandsData.map((data) => Command(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         trigger: data['trigger'] ?? '',
@@ -80,6 +80,7 @@ class CommandService {
     ];
     _isLoaded = true;
   }
+
   Command? getCommandByTrigger(String trigger) {
     try {
       return _commands.firstWhere(
@@ -92,7 +93,8 @@ class CommandService {
 
   Future<bool> addCommand(Command command) async {
     try {
-      final success = await PythonBackendService.addCommand(
+      // ИСПРАВЛЕНО: используем правильный метод API
+      final success = await ApiService.addCustomCommand(
         command.trigger,
         command.response,
       );
