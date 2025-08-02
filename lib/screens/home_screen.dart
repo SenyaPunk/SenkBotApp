@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'voice_chat_screen.dart';
 import 'chat_screen.dart';
-import 'commands_screen.dart'; // Import CommandsScreen
+import 'commands_screen.dart';
+import 'guest_profile_screen.dart';
+import '../services/auth_service.dart';
+import '../services/chat_service.dart';
+import '../models/user.dart';
 import 'dart:math' as math;
 
 class HomeScreen extends StatefulWidget {
@@ -15,12 +19,13 @@ class _HomeScreenState extends State<HomeScreen>
     with TickerProviderStateMixin {
   late AnimationController _gradientAnimationController;
   late Animation<double> _gradientAnimation;
+  final AuthService _authService = AuthService();
+  final ChatService _chatService = ChatService();
 
   @override
   void initState() {
     super.initState();
     
-    // Более медленная анимация для плавных переливов
     _gradientAnimationController = AnimationController(
       duration: const Duration(milliseconds: 12000),
       vsync: this,
@@ -72,8 +77,39 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  void _openProfile() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const GuestProfileScreen(),
+      ),
+    );
+  }
+
+  void _openChat() {
+    if (_authService.isGuest) {
+      // Гости могут использовать только дефолтный чат
+      final defaultChat = _chatService.getDefaultChat();
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ChatScreen(chatId: defaultChat.id),
+        ),
+      );
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const ChatScreen(),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final user = _authService.currentUser;
+    
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
@@ -86,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   _buildAvatar(),
-                  _buildGreeting(),
+                  _buildGreeting(user),
                 ],
               ),
               
@@ -122,9 +158,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   Widget _buildAvatar() {
     return GestureDetector(
-      onTap: () {
-        // TODO: Переход в профиль
-      },
+      onTap: _openProfile,
       child: Container(
         width: 44,
         height: 44,
@@ -142,12 +176,12 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _buildGreeting() {
+  Widget _buildGreeting(User user) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(
-          'Привет, Гость',
+          'Привет, ${user.name}',
           style: TextStyle(
             color: Colors.grey[300],
             fontSize: 16,
@@ -155,9 +189,9 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ),
         Text(
-          'Готов помочь',
+          user.isGuest ? 'Гостевой режим' : 'Готов помочь',
           style: TextStyle(
-            color: Colors.grey[600],
+            color: user.isGuest ? Colors.orange[400] : Colors.grey[600],
             fontSize: 13,
           ),
         ),
@@ -202,14 +236,7 @@ class _HomeScreenState extends State<HomeScreen>
               child: _buildActionButton(
                 icon: Icons.edit_outlined,
                 label: 'Написать',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const ChatScreen(),
-                    ),
-                  );
-                },
+                onTap: _openChat,
               ),
             ),
             const SizedBox(width: 16),

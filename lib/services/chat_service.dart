@@ -1,4 +1,5 @@
 import '../models/chat.dart';
+import '../services/auth_service.dart';
 import 'python_backend_service.dart';
 
 class ChatService {
@@ -6,9 +7,12 @@ class ChatService {
   factory ChatService() => _instance;
   ChatService._internal();
 
+  final AuthService _authService = AuthService();
+  static const String defaultChatId = 'senkbot_start';
+
   final List<Chat> _chats = [
     Chat(
-      id: '1',
+      id: defaultChatId,
       title: 'SenkBot. Начало',
       lastMessage: 'Привет! Меня зовут SenkBot. Я всегда рад помочь. Можешь обращаться в этот чат или в голосовой ввод.',
       lastMessageTime: DateTime.now().subtract(const Duration(minutes: 1)),
@@ -21,7 +25,6 @@ class ChatService {
         ),
       ],
     ),
-  
   ];
 
   List<Chat> get chats => List.unmodifiable(_chats);
@@ -35,6 +38,11 @@ class ChatService {
   }
 
   Chat createNewChat() {
+    // Гости не могут создавать новые чаты
+    if (_authService.isGuest) {
+      throw Exception('Гости не могут создавать новые чаты');
+    }
+
     final newChat = Chat(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       title: 'Новый чат',
@@ -42,6 +50,8 @@ class ChatService {
       lastMessageTime: DateTime.now(),
       messages: [],
     );
+    
+    _chats.insert(0, newChat);
     return newChat;
   }
 
@@ -59,10 +69,11 @@ class ChatService {
             ? _generateChatTitle(message.content)
             : chat.title,
       );
-    } else {
+    } else if (chatId == defaultChatId) {
+      // Если чат не найден, но это дефолтный чат, создаем его
       final newChat = Chat(
         id: chatId,
-        title: _generateChatTitle(message.content),
+        title: 'SenkBot. Начало',
         lastMessage: message.content,
         lastMessageTime: message.timestamp,
         messages: [message],
@@ -79,7 +90,6 @@ class ChatService {
   }
 
   Future<String> sendMessageToBot(String message) async {
-    // Отправляем сообщение на Python backend
     return await PythonBackendService.sendMessage(message);
   }
 
@@ -98,10 +108,8 @@ class ChatService {
     for (final chat in _chats) {
       final matchedMessages = <Message>[];
       
-      // Поиск в названии чата
       bool titleMatches = chat.title.toLowerCase().contains(queryLower);
       
-      // Поиск в сообщениях
       for (final message in chat.messages) {
         if (message.content.toLowerCase().contains(queryLower)) {
           matchedMessages.add(message);
@@ -111,7 +119,6 @@ class ChatService {
       if (titleMatches || matchedMessages.isNotEmpty) {
         String highlightedText;
         if (matchedMessages.isNotEmpty) {
-          // Берем последнее найденное сообщение для превью
           final lastMatch = matchedMessages.last;
           highlightedText = _createHighlightedText(lastMatch.content, query);
         } else {
@@ -148,7 +155,7 @@ class ChatService {
       }
     }
     
-    return results.reversed.toList(); // Показываем сначала новые
+    return results.reversed.toList();
   }
 
   String _createHighlightedText(String text, String query) {
@@ -174,6 +181,11 @@ class ChatService {
   }
 
   void renameChat(String chatId, String newTitle) {
+    // Гости не могут переименовывать чаты
+    if (_authService.isGuest) {
+      throw Exception('Гости не могут переименовывать чаты');
+    }
+
     final chatIndex = _chats.indexWhere((chat) => chat.id == chatId);
     if (chatIndex != -1) {
       _chats[chatIndex] = _chats[chatIndex].copyWith(title: newTitle);
@@ -181,7 +193,22 @@ class ChatService {
   }
 
   void deleteChat(String chatId) {
+    // Гости не могут удалять чаты
+    if (_authService.isGuest) {
+      throw Exception('Гости не могут удалять чаты');
+    }
+
+    // Нельзя удалить дефолтный чат
+    if (chatId == defaultChatId) {
+      throw Exception('Нельзя удалить основной чат');
+    }
+
     _chats.removeWhere((chat) => chat.id == chatId);
+  }
+
+  // Получить дефолтный чат для гостей
+  Chat getDefaultChat() {
+    return getChatById(defaultChatId) ?? _chats.first;
   }
 }
 

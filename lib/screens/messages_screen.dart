@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/chat.dart';
 import '../services/chat_service.dart';
+import '../services/auth_service.dart';
 import 'chat_screen.dart';
 
 class MessagesScreen extends StatefulWidget {
@@ -12,6 +13,7 @@ class MessagesScreen extends StatefulWidget {
 
 class _MessagesScreenState extends State<MessagesScreen> {
   final ChatService _chatService = ChatService();
+  final AuthService _authService = AuthService();
   final TextEditingController _searchController = TextEditingController();
   List<ChatSearchResult> _searchResults = [];
   bool _isSearching = false;
@@ -35,6 +37,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 
   void _createNewChat() {
+    if (_authService.isGuest) {
+      _showGuestLimitationDialog();
+      return;
+    }
+
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -45,6 +52,52 @@ class _MessagesScreenState extends State<MessagesScreen> {
         _searchResults = _chatService.searchChatsWithContext(_searchController.text);
       });
     });
+  }
+
+  void _showGuestLimitationDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.grey[900],
+        title: Row(
+          children: [
+            Icon(
+              Icons.info_outline,
+              color: Colors.orange[400],
+              size: 24,
+            ),
+            const SizedBox(width: 12),
+            const Text(
+              'Гостевой режим',
+              style: TextStyle(color: Colors.white),
+            ),
+          ],
+        ),
+        content: const Text(
+          'В гостевом режиме доступен только один чат. Зарегистрируйтесь, чтобы создавать новые чаты.',
+          style: TextStyle(color: Colors.grey),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(
+              'Понятно',
+              style: TextStyle(color: Colors.grey[400]),
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              // TODO: Открыть экран регистрации
+            },
+            child: const Text(
+              'Регистрация',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   void _openChat(String chatId) {
@@ -110,9 +163,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
           ),
           IconButton(
             onPressed: _createNewChat,
-            icon: const Icon(
+            icon: Icon(
               Icons.add,
-              color: Colors.white,
+              color: _authService.isGuest ? Colors.grey[600] : Colors.white,
               size: 22,
             ),
           ),
@@ -122,6 +175,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       body: Column(
         children: [
           if (_isSearching) _buildSearchBar(),
+          if (_authService.isGuest) _buildGuestBanner(),
           Expanded(
             child: _searchResults.isEmpty
                 ? _buildEmptyState()
@@ -133,6 +187,38 @@ class _MessagesScreenState extends State<MessagesScreen> {
                       return _buildChatItem(result);
                     },
                   ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGuestBanner() {
+    return Container(
+      margin: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.orange[900]?.withOpacity(0.2),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.orange[700]!, width: 1),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.info_outline,
+            color: Colors.orange[400],
+            size: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Гостевой режим: доступен только один чат',
+              style: TextStyle(
+                color: Colors.orange[300],
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
           ),
         ],
       ),
@@ -211,13 +297,15 @@ class _MessagesScreenState extends State<MessagesScreen> {
           Text(
             _isSearching && _searchController.text.isNotEmpty
                 ? 'Попробуйте изменить запрос'
-                : 'Начните новый разговор',
+                : _authService.isGuest 
+                    ? 'Используйте основной чат для общения'
+                    : 'Начните новый разговор',
             style: TextStyle(
               color: Colors.grey[600],
               fontSize: 14,
             ),
           ),
-          if (!_isSearching) ...[
+          if (!_isSearching && !_authService.isGuest) ...[
             const SizedBox(height: 32),
             GestureDetector(
               onTap: _createNewChat,

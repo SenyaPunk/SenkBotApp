@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import '../models/chat.dart';
 import '../services/chat_service.dart';
+import '../services/auth_service.dart';
 import 'chat_search_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   final String? chatId;
-  final String? initialCommand; // Новый параметр
+  final String? initialCommand;
   
   const ChatScreen({super.key, this.chatId, this.initialCommand});
 
@@ -17,6 +18,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final ChatService _chatService = ChatService();
+  final AuthService _authService = AuthService();
   late Chat _currentChat;
   bool _isLoading = false;
 
@@ -25,7 +27,6 @@ class _ChatScreenState extends State<ChatScreen> {
     super.initState();
     _initializeChat();
     
-    // Если есть начальная команда, отправляем ее
     if (widget.initialCommand != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _messageController.text = widget.initialCommand!;
@@ -37,6 +38,9 @@ class _ChatScreenState extends State<ChatScreen> {
   void _initializeChat() {
     if (widget.chatId != null) {
       _currentChat = _chatService.getChatById(widget.chatId!)!;
+    } else if (_authService.isGuest) {
+      // Гости всегда используют дефолтный чат
+      _currentChat = _chatService.getDefaultChat();
     } else {
       _currentChat = _chatService.createNewChat();
     }
@@ -122,6 +126,8 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _showChatMenu() {
+    final isDefaultChat = _currentChat.id == ChatService.defaultChatId;
+    
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.grey[900],
@@ -151,23 +157,41 @@ class _ChatScreenState extends State<ChatScreen> {
                   _openChatSearch();
                 },
               ),
-              _buildMenuOption(
-                icon: Icons.edit_outlined,
-                title: 'Переименовать чат',
-                onTap: () {
-                  Navigator.pop(context);
-                  _showRenameDialog();
-                },
-              ),
-              _buildMenuOption(
-                icon: Icons.delete_outline,
-                title: 'Удалить чат',
-                onTap: () {
-                  Navigator.pop(context);
-                  _showDeleteDialog();
-                },
-                isDestructive: true,
-              ),
+              if (!_authService.isGuest && !isDefaultChat) ...[
+                _buildMenuOption(
+                  icon: Icons.edit_outlined,
+                  title: 'Переименовать чат',
+                  onTap: () {
+                    Navigator.pop(context);
+                    _showRenameDialog();
+                  },
+                ),
+                _buildMenuOption(
+                  icon: Icons.delete_outline,
+                  title: 'Удалить чат',
+                  onTap: () {
+                    Navigator.pop(context);
+                    _showDeleteDialog();
+                  },
+                  isDestructive: true,
+                ),
+              ] else if (_authService.isGuest) ...[
+                _buildMenuOption(
+                  icon: Icons.info_outline,
+                  title: 'Гостевой режим',
+                  subtitle: 'Ограниченные возможности',
+                  onTap: () => Navigator.pop(context),
+                  isDisabled: true,
+                ),
+              ] else if (isDefaultChat) ...[
+                _buildMenuOption(
+                  icon: Icons.lock_outline,
+                  title: 'Основной чат',
+                  subtitle: 'Нельзя удалить или переименовать',
+                  onTap: () => Navigator.pop(context),
+                  isDisabled: true,
+                ),
+              ],
             ] else ...[
               _buildMenuOption(
                 icon: Icons.info_outline,
@@ -197,6 +221,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _buildMenuOption({
     required IconData icon,
     required String title,
+    String? subtitle,
     required VoidCallback onTap,
     bool isDestructive = false,
     bool isDisabled = false,
@@ -219,16 +244,33 @@ class _ChatScreenState extends State<ChatScreen> {
                 size: 22,
               ),
               const SizedBox(width: 16),
-              Text(
-                title,
-                style: TextStyle(
-                  color: isDisabled 
-                      ? Colors.grey[600]
-                      : isDestructive 
-                          ? Colors.red[400] 
-                          : Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: isDisabled 
+                            ? Colors.grey[600]
+                            : isDestructive 
+                                ? Colors.red[400] 
+                                : Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          color: Colors.grey[500],
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
@@ -239,6 +281,11 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _showRenameDialog() {
+    if (_authService.isGuest) {
+      _showGuestLimitationDialog('переименовывать чаты');
+      return;
+    }
+
     final controller = TextEditingController(text: _currentChat.title);
     
     showDialog(
@@ -276,10 +323,19 @@ class _ChatScreenState extends State<ChatScreen> {
             onPressed: () {
               final newTitle = controller.text.trim();
               if (newTitle.isNotEmpty) {
-                _chatService.renameChat(_currentChat.id, newTitle);
-                setState(() {
-                  _currentChat = _chatService.getChatById(_currentChat.id)!;
-                });
+                try {
+                  _chatService.renameChat(_currentChat.id, newTitle);
+                  setState(() {
+                    _currentChat = _chatService.getChatById(_currentChat.id)!;
+                  });
+                } catch (e) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(e.toString()),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
               }
               Navigator.pop(context);
             },
@@ -294,6 +350,11 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _showDeleteDialog() {
+    if (_authService.isGuest) {
+      _showGuestLimitationDialog('удалять чаты');
+      return;
+    }
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -316,13 +377,69 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           TextButton(
             onPressed: () {
-              _chatService.deleteChat(_currentChat.id);
-              Navigator.pop(context);
-              Navigator.pop(context);
+              try {
+                _chatService.deleteChat(_currentChat.id);
+                Navigator.pop(context);
+                Navigator.pop(context);
+              } catch (e) {
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(e.toString()),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
             },
             child: Text(
               'Удалить',
               style: TextStyle(color: Colors.red[400]),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showGuestLimitationDialog(String action) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.grey[900],
+        title: Row(
+          children: [
+            Icon(
+              Icons.info_outline,
+              color: Colors.orange[400],
+              size: 24,
+            ),
+            const SizedBox(width: 12),
+            const Text(
+              'Гостевой режим',
+              style: TextStyle(color: Colors.white),
+            ),
+          ],
+        ),
+        content: Text(
+          'В гостевом режиме нельзя $action. Зарегистрируйтесь, чтобы получить полный доступ.',
+          style: const TextStyle(color: Colors.grey),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(
+              'Понятно',
+              style: TextStyle(color: Colors.grey[400]),
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              // TODO: Открыть экран регистрации
+            },
+            child: const Text(
+              'Регистрация',
+              style: TextStyle(color: Colors.white),
             ),
           ),
         ],
@@ -345,13 +462,27 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text(
-          _currentChat.title,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-          ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _currentChat.title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (_authService.isGuest && _currentChat.id == ChatService.defaultChatId)
+              Text(
+                'Гостевой режим',
+                style: TextStyle(
+                  color: Colors.orange[400],
+                  fontSize: 12,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+          ],
         ),
         actions: [
           IconButton(
@@ -433,7 +564,9 @@ class _ChatScreenState extends State<ChatScreen> {
           
           // Основной текст
           Text(
-            'Напиши что-нибудь, чтобы начать',
+            _authService.isGuest 
+                ? 'Добро пожаловать в SenkBot!'
+                : 'Напиши что-нибудь, чтобы начать',
             style: TextStyle(
               color: Colors.grey[300],
               fontSize: 20,
@@ -446,7 +579,9 @@ class _ChatScreenState extends State<ChatScreen> {
           
           // Подсказка
           Text(
-            'Задай любой вопрос или просто поздоровайся',
+            _authService.isGuest 
+                ? 'Это ваш основной чат для общения с ботом'
+                : 'Задай любой вопрос или просто поздоровайся',
             style: TextStyle(
               color: Colors.grey[500],
               fontSize: 15,

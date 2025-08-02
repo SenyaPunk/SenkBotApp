@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 
 class PythonBackendService {
   // 🔥 ЗАМЕНИТЕ НА ВАШУ ССЫЛКУ ОТ RENDER
-  static const String cloudUrl = 'https://senkbotapp.onrender.com'; // ← СЮДА ВСТАВЬТЕ ВАШУ ССЫЛКУ
+  static const String cloudUrl = 'https://senkbotapp.onrender.com/'; // ← СЮДА ВСТАВЬТЕ ВАШУ ССЫЛКУ
   
   // Локальные серверы для разработки
   static const List<String> localServers = [
@@ -74,7 +74,7 @@ class PythonBackendService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        return data['response'] ?? 'Ошибка получения ответа';
+        return data['response'] ?? 'Ошибка полу��ения ответа';
       } else {
         throw Exception('HTTP ${response.statusCode}: ${response.body}');
       }

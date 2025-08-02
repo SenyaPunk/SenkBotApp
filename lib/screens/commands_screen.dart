@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'dart:math' as math;
 import '../models/command.dart';
 import '../services/command_service.dart';
+import '../services/auth_service.dart';
+import '../services/chat_service.dart';
 import 'chat_screen.dart';
 import 'voice_chat_screen.dart';
 
@@ -14,6 +16,8 @@ class CommandsScreen extends StatefulWidget {
 
 class _CommandsScreenState extends State<CommandsScreen> with TickerProviderStateMixin {
   final CommandService _commandService = CommandService();
+  final AuthService _authService = AuthService();
+  final ChatService _chatService = ChatService();
   List<Command> _commands = [];
   String? _selectedCategory;
   bool _isLoading = true;
@@ -45,14 +49,28 @@ class _CommandsScreenState extends State<CommandsScreen> with TickerProviderStat
   }
 
   void _useCommand(Command command) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => ChatScreen(
-          initialCommand: command.trigger,
+    if (_authService.isGuest) {
+      // Гости могут использовать команды только в дефолтном чате
+      final defaultChat = _chatService.getDefaultChat();
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ChatScreen(
+            chatId: defaultChat.id,
+            initialCommand: command.trigger,
+          ),
         ),
-      ),
-    );
+      );
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ChatScreen(
+            initialCommand: command.trigger,
+          ),
+        ),
+      );
+    }
   }
 
   void _useVoiceCommand(Command command) {
@@ -122,17 +140,24 @@ class _CommandsScreenState extends State<CommandsScreen> with TickerProviderStat
           ),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Команды',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-          ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Команды',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            
+          ],
         ),
       ),
       body: Column(
         children: [
+          if (_authService.isGuest) _buildGuestBanner(),
           _buildCategoryFilter(),
           Expanded(
             child: ListView.builder(
@@ -155,6 +180,38 @@ class _CommandsScreenState extends State<CommandsScreen> with TickerProviderStat
                   child: _buildCommandCard(command),
                 );
               },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGuestBanner() {
+    return Container(
+      margin: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.orange[900]?.withOpacity(0.2),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.orange[700]!, width: 1),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.info_outline,
+            color: Colors.orange[400],
+            size: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Команды будут выполнены в основном чате',
+              style: TextStyle(
+                color: Colors.orange[300],
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ],
@@ -390,9 +447,9 @@ class _CommandsScreenState extends State<CommandsScreen> with TickerProviderStat
                                   size: 15,
                                 ),
                                 const SizedBox(width: 6),
-                                const Text(
-                                  'Использовать',
-                                  style: TextStyle(
+                                Text(
+                                  _authService.isGuest ? 'В основной чат' : 'Использовать',
+                                  style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
